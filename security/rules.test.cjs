@@ -82,5 +82,5 @@ test('attachments enforce department boundaries and deny anonymous access, listi
   await assertFails(uploadBytes(file('office'), Buffer.from('overwrite'), {contentType: 'application/pdf'}));
   await assertFails(deleteObject(file('office')));
   await assertFails(uploadBytes(ref(context('dept-a').storage(), 'secureAttachments/1/new.pdf'), Buffer.from('%PDF-1.4'), {contentType: 'application/pdf'}));
-  await assertSucceeds(uploadBytes(ref(context('office').storage(), 'secureAttachments/1/new.pdf'), Buffer.from('%PDF-1.4'), {contentType: 'application/pdf'}));
+  await assertFails(uploadBytes(ref(context('office').storage(), 'secureAttachments/1/new.pdf'), Buffer.from('%PDF-1.4'), {contentType: 'application/pdf'}));
 });

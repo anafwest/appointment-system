@@ -20,12 +20,10 @@ service firebase.storage {
       // No public download tokens, no bucket listing, no client overwrite or deletion.
       allow get: if canRead(appointmentId);
       allow list: if false;
-      // Initial uploads are office-only, immutable, and limited in size/type.
-      allow create: if approved() && staff().role == 'admin'
-        && appointment(appointmentId).id is int
-        && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024
-        && request.resource.contentType.matches('application/pdf|image/(jpeg|png|webp)|text/plain');
-      allow update, delete: if false;
+      // Uploads must go through a trusted backend that checks role, validates bytes,
+      // uses create-only generation preconditions, and never creates public tokens.
+      // Browser SDK uploads can generate long-lived download tokens automatically.
+      allow create, update, delete: if false;
     }
     match /{allPaths=**} {
       allow read, write: if false;
