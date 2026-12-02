@@ -1,0 +1,59 @@
+// Target schema only. DO NOT deploy until the authenticated client is ready.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() {
+      return get(/databases/$(database)/documents/staffAccess/$(request.auth.uid)).data;
+    }
+    function approved() {
+      return request.auth != null && staff().enabled == true
+        && staff().role in ['admin', 'director', 'dept'];
+    }
+    function office() {
+      return approved() && staff().role == 'admin';
+    }
+    function canRead(data) {
+      return approved() && (staff().role in ['admin', 'director']
+        || (staff().role == 'dept' && staff().departmentId == data.departmentId));
+    }
+    function validDepartment(data) {
+      return data.departmentId is string && data.department is string
+        && get(/databases/$(database)/documents/secureDepartments/$(data.departmentId)).data.name == data.department;
+    }
+    match /staffAccess/{uid} {
+      allow get: if approved() && request.auth.uid == uid;
+      // Even the office cannot grant itself privileges. Admin SDK provisioning only.
+      allow list, create, update, delete: if false;
+    }
+    match /secureDepartments/{departmentId} {
+      allow read: if approved();
+      allow write: if false;
+    }
+    match /secureAppointments/{appointmentId} {
+      // Department queries MUST include where('departmentId', '==', staff.departmentId).
+      allow read: if canRead(resource.data);
+      allow create: if office() && validDepartment(request.resource.data)
+        && request.resource.data.id is int
+        && appointmentId == string(request.resource.data.id);
+      allow update: if canRead(resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.departmentId == resource.data.departmentId
+        && request.resource.data.department == resource.data.department
+        && (office()
+          || (staff().role == 'director'
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['directorOpinion', 'signed', 'signedAt', 'signedBy', 'forDiscussion', 'updatedAt']))
+          || (staff().role == 'dept'
+            && resource.data.get('signed', false) != true
+            && resource.data.get('status', '') == ''
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['statement', 'statementSent', 'completed', 'withOffice', 'updatedAt'])));
+      // Business deletion needs a separate audited design, not a blanket client permission.
+      allow delete: if false;
+    }
+    // Explicitly closes appointments/main, legacy users, configuration and unknown paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

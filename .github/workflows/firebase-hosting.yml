@@ -25,7 +25,7 @@ jobs:
   deploy:
     name: نشر Firebase Hosting
     needs: test
-    # Deliberately disabled until backups, restore testing and deployment access are verified.
+    # Hosting only; this workflow never deploys security rules or migrates data.
     if: ${{ vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -33,35 +33,13 @@ jobs:
       - name: نسخ مصدر التطبيق
         uses: actions/checkout@v4
 
-      # نستخدم شجرة مستودع البيانات للحصول على firebase.json و.firebaserc فقط،
-      # ثم نستبدل index.html ونحذف ملفات البيانات من مجلد التجهيز قبل النشر.
-      # لا نعدّل مستودع البيانات ولا ننشر db.json أو المرفقات إلى Hosting.
-      - name: نسخ إعدادات الاستضافة من مستودع البيانات
-        uses: actions/checkout@v4
+      # لا يعتمد النشر على مستودع البيانات، حتى بعد جعله خاصاً.
+      - uses: actions/setup-node@v4
         with:
-          repository: anafwest/appointments-riyadh
-          ref: main
-          path: hosting
-          persist-credentials: false
+          node-version: '22'
 
-      - name: تجهيز حزمة استضافة آمنة
-        run: |
-          set -eu
-          test -f hosting/firebase.json
-          test -f hosting/.firebaserc
-          node -e "const fs = require('fs'); const config = JSON.parse(fs.readFileSync('hosting/.firebaserc')); if (config.projects?.default !== 'anafwest-appointments') throw Error('Unexpected Firebase project'); const hosting = JSON.parse(fs.readFileSync('hosting/firebase.json')).hosting; if (!hosting || hosting.public !== '.') throw Error('Unexpected hosting config');"
-          cp index.html hosting/index.html
-          # لا تنشر البيانات: تبقى db.json والمرفقات في المستودع فقط ولا تدخل حزمة Hosting.
-          rm -f hosting/db.json
-          rm -rf hosting/files hosting/attachments
-          find hosting -maxdepth 1 -type f -name '*.html' ! -name 'index.html' -delete
-          test ! -e hosting/db.json
-          test ! -e hosting/files
-          test ! -e hosting/attachments
-          # دفاع إضافي: حتى لو عاد أي مسار بيانات إلى مجلد التجهيز، لا ينشره Firebase.
-          node -e "const fs=require('fs'); const p='hosting/firebase.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.hosting=j.hosting||{}; j.hosting.ignore=Array.from(new Set([...(j.hosting.ignore||[]),'db.json','files/**','attachments/**'])); fs.writeFileSync(p, JSON.stringify(j,null,2)+'\n');"
-          echo 'ملفات حزمة الاستضافة بعد التنظيف:'
-          find hosting -type f | sort
+      - name: تجهيز حزمة استضافة بقائمة سماح
+        run: node scripts/prepare-hosting.cjs
 
       - name: التحقق من توفر إعداد النشر
         env:
@@ -79,4 +57,4 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: anafwest-appointments
           channelId: live
-          entryPoint: hosting
+          entryPoint: .

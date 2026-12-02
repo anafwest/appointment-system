@@ -1,0 +1,15 @@
+{
+  "name": "appointment-security-rules-tests",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "firebase emulators:exec --project demo-appointment-security --config firebase.emulators.json --only firestore,storage 'node --test rules.test.cjs'"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "firebase": "12.0.0",
+    "firebase-tools": "15.37.0"
+  }
+}
