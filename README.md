@@ -53,9 +53,11 @@
 ## النشر
 - **GitHub Pages**: يُبنى تلقائياً من فرع `main` عند كل دفع —
   <https://anafwest.github.io/appointment-system/>
-- **Firebase Hosting** (`anafwest-appointments.web.app`): يُنشر من
-  `anafwest/appointments-riyadh` عبر `.github/workflows/deploy.yml`، ويحتاج سر
-  `FIREBASE_TOKEN` أو `FIREBASE_SERVICE_ACCOUNT` في إعدادات ذلك المستودع.
+- **Firebase Hosting** (`anafwest-appointments.web.app`): المسار الحالي في
+  `anafwest/appointments-riyadh`، لكن آخر نشر فُحص تم تخطيه لعدم ضبط إعداد النشر.
+  أُضيف مسار مقترح في `.github/workflows/firebase-hosting.yml` لاختبار هذا المستودع
+  ونشره بعد دمجه في `main` وتفعيل النشر صراحةً. المسار غير مفعّل تلقائياً حالياً؛
+  اقرأ [خطة حماية البيانات والنشر](DEPLOYMENT-SAFETY.md) قبل تفعيله.
 
 ## الاختبارات
 تعمل الاختبارات المحلية باستخدام Node.js 18 أو أحدث:
