@@ -38,6 +38,6 @@ jobs:
           result=$?
           cat "$RUNNER_TEMP/rules-test.log"
           if [ "$result" -ne 0 ]; then
-            node -e 'const fs=require("fs"); const log=fs.readFileSync(process.env.RUNNER_TEMP+"/rules-test.log","utf8").slice(-18000); const escaped=log.replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A"); console.log("::error title=Emulator test diagnostics::"+escaped);'
+            node -e 'const fs=require("fs"); const log=fs.readFileSync(process.env.RUNNER_TEMP+"/rules-test.log","utf8").slice(-18000); for(let i=0;i<log.length;i+=3000) { const escaped=log.slice(i,i+3000).replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A"); console.log("::error title=Emulator test diagnostics part "+(1+i/3000)+"::"+escaped); }'
           fi
           exit "$result"

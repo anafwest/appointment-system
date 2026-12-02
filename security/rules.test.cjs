@@ -1,7 +1,9 @@
 const {test, before, after} = require('node:test');
 const fs = require('node:fs');
 const {initializeTestEnvironment, assertSucceeds, assertFails} = require('@firebase/rules-unit-testing');
-const {doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs} = require('firebase/firestore');
+const {doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, setLogLevel} = require('firebase/firestore');
+// Expected denial tests must not drown out actual assertion failures in CI diagnostics.
+setLogLevel('silent');
 const {ref, getBytes, uploadBytes, listAll, deleteObject} = require('firebase/storage');
 let env;
 const projectId = 'demo-appointment-security';
