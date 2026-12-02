@@ -11,3 +11,6 @@ serviceAccountKey.json
 **/firestore-debug.log*
 **/storage-debug.log*
 **/.firebase/
+
+# Local synthetic browser verification artifacts.
+.cache/
