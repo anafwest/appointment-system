@@ -1,0 +1,32 @@
+// Target schema only. Deploy together with the authenticated client, never alone.
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function staff() {
+      return firestore.get(/databases/(default)/documents/staffAccess/$(request.auth.uid)).data;
+    }
+    function approved() {
+      return request.auth != null && staff().enabled == true
+        && staff().role in ['admin', 'director', 'dept'];
+    }
+    function appointment(id) {
+      return firestore.get(/databases/(default)/documents/secureAppointments/$(id)).data;
+    }
+    function canRead(id) {
+      return approved() && (staff().role in ['admin', 'director']
+        || (staff().role == 'dept' && staff().departmentId == appointment(id).departmentId));
+    }
+    match /secureAttachments/{appointmentId}/{fileId} {
+      // No public download tokens, no bucket listing, no client overwrite or deletion.
+      allow get: if canRead(appointmentId);
+      allow list: if false;
+      // Uploads must go through a trusted backend that checks role, validates bytes,
+      // uses create-only generation preconditions, and never creates public tokens.
+      // Browser SDK uploads can generate long-lived download tokens automatically.
+      allow create, update, delete: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

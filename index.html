@@ -668,6 +668,91 @@
             font-weight: 600;
         }
     </style>
+    <style id="dialog-contrast-theme">
+        /* Opaque light surfaces prevent dark-overlay/light-theme palette mixing. */
+        .login-card, .statement-card, .settings-card, .sign-card {
+            background: #ffffff;
+            color: #12291f;
+            border: 1px solid #81998b;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            backdrop-filter: none;
+            max-height: 90vh;
+            overflow-y: auto;
+            color-scheme: light;
+        }
+        .login-card h2, .statement-card h3, .settings-card h3, .sign-card h3 {
+            color: #075536;
+        }
+        .login-card p, .login-card .gh-status, .login-card .login-hint,
+        .statement-card .st-dept, .statement-card .files-empty,
+        .statement-card .file-row .file-tag, .statement-card .files-hint,
+        .statement-card .st-custom-hint, .settings-card th, .sign-card .sign-hint {
+            color: #435b4e;
+        }
+        .statement-card input, .statement-card select, .statement-card textarea,
+        .settings-card input, .settings-card select, .settings-card textarea,
+        .sign-card input, .login-card input {
+            background: #ffffff;
+            color: #12291f;
+            border-color: #81998b;
+        }
+        input::placeholder, textarea::placeholder { color: #596e62; opacity: 1; }
+        .statement-card input:disabled, .statement-card textarea:read-only {
+            background: #edf2ee;
+            color: #435b4e;
+            opacity: 1;
+        }
+        .statement-card .file-row, .statement-card .th-msg,
+        .statement-card .th-empty, .statement-card .th-history,
+        .statement-card .alert-row, .settings-card .dept-item {
+            background: #f2f6f3;
+            color: #12291f;
+            border-color: #81998b;
+        }
+        .statement-card .file-name { color: #12291f; min-width: 0; overflow-wrap: anywhere; }
+        .statement-card .file-row a, .statement-card .th-meta { color: #075536; }
+        .statement-card .file-actions { flex-wrap: wrap; }
+        .statement-card .files-hint.busy { color: #744b00; }
+        .statement-card .files-hint.done { color: #075536; }
+        .statement-card .files-hint.err { color: #a12222; }
+        .statement-card .row-btn, .settings-card .row-btn {
+            background: #ffffff;
+            color: #12291f;
+            border: 1px solid #81998b;
+            min-width: 40px;
+            min-height: 40px;
+        }
+        .statement-card .row-btn:hover, .settings-card .row-btn:hover { background: #dcece1; }
+        .statement-card .action-btn, .settings-card .action-btn,
+        .sign-card .action-btn, .login-card .action-btn, .template-actions .action-btn {
+            background: #00633f;
+            color: #ffffff;
+        }
+        .statement-card .action-btn:hover, .settings-card .action-btn:hover,
+        .sign-card .action-btn:hover, .login-card .action-btn:hover,
+        .template-actions .action-btn:hover { background: #004d31; }
+        .statement-card .btn-ghost, .settings-card .btn-ghost,
+        .sign-card .btn-ghost { background: #e7eee9; color: #173d28; border-color: #81998b; }
+        .statement-card :focus-visible, .settings-card :focus-visible,
+        .sign-card :focus-visible, .login-card :focus-visible {
+            outline: 3px solid #005fcc;
+            outline-offset: 3px;
+        }
+        #files-input::file-selector-button {
+            background: #e7eee9;
+            color: #173d28;
+            border: 1px solid #81998b;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font: inherit;
+            cursor: pointer;
+        }
+        @media (max-width: 560px) {
+            .statement-card, .settings-card, .sign-card { padding: 18px; }
+            .statement-card .file-row { flex-wrap: wrap; }
+            .statement-card .file-name { flex-basis: 100%; }
+        }
+    </style>
     <style id="template-theme">
         #template-overlay {
             display: none;
@@ -2018,6 +2103,7 @@
         let currentTab = 'active';
         let adminDeptFilter = null;
         let adminThreadFilter = false;
+        let adminDirectorFilter = false;
         let adminStatusFilter = false;
 
         function baseScoped() {
@@ -2046,11 +2132,24 @@
             return !!a.withOffice && !a.signed && !a.status;
         }
 
+        // Dashboard counts cover the whole system; the director's inbox contains
+        // only submitted statements, never drafts or requests awaiting the office.
+        function readyForDirector(a) {
+            if (a.signed || a.status || a.withOffice || a.forDiscussion) return false;
+            if (a.toDeptNote && a.completed === false) return false;
+            if (!String(a.statement || '').trim()) return false;
+            // Preserve legacy submitted statements, but an explicit false means returned/draft.
+            return a.statementSent === true || typeof a.statementSent === 'undefined';
+        }
+
         function scoped() {
             let list = baseScoped();
             const role = currentUser ? currentUser.role : '';
             if (currentTab === 'done') {
                 return list.filter(isDone);
+            }
+            if (role === 'admin' && adminDirectorFilter) {
+                return list.filter(readyForDirector);
             }
             if (role === 'admin' && adminStatusFilter && currentTab === 'active') {
                 return list.filter(a => a.signed && !a.status);
@@ -2062,14 +2161,7 @@
                 return list.filter(a => !a.completed && !a.signed);
             }
             if (role === 'director') {
-                return list.filter(a => {
-                    if (a.signed) return false;
-                    if (a.status && String(a.status).trim()) return false;
-                    const hasStmt = (a.statement && String(a.statement).trim()) || a.statementSent === true;
-                    if (!hasStmt) return false;
-                    if (a.toDeptNote && a.completed === false) return false;
-                    return true;
-                });
+                return list.filter(readyForDirector);
             }
             if (role === 'admin') {
                 return list.filter(a => !a.status);
@@ -2331,20 +2423,22 @@
                     return;
                 }
                 const txt = document.getElementById('st-text').value.trim();
+                if (send && !txt) { alert('اكتب الإفادة قبل إرسالها للمدير العام.'); return; }
                 appointments[idx].statement = txt;
                 appointments[idx].statementBy = currentUser ? currentUser.name : '';
                 appointments[idx].statementDate = new Date().toISOString();
                 if (currentUser && currentUser.role === 'dept') {
-                    if (send || !appointments[idx].statementSent) {
+                    if (send) {
                         appointments[idx].statementSent = true;
                         appointments[idx].completed = true;
-                        if (appointments[idx].forDiscussion) {
-                            appointments[idx].forDiscussion = false;
-                            delete appointments[idx].discussionBy;
-                            delete appointments[idx].discussionAt;
-                        }
-                    } else {
-                        appointments[idx].statementSent = true;
+                        appointments[idx].withOffice = false;
+                        appointments[idx].toDeptNote = false;
+                        appointments[idx].forDiscussion = false;
+                        delete appointments[idx].discussionBy;
+                        delete appointments[idx].discussionAt;
+                    } else if (!txt || appointments[idx].statementSent !== true) {
+                        appointments[idx].statementSent = false;
+                        appointments[idx].completed = false;
                     }
                 }
                 saveAppointments(appointments);
@@ -2427,7 +2521,7 @@
                 appointments[idx].completed = false;
                 appointments[idx].returnedBy = currentUser.name;
                 appointments[idx].returnedAt = new Date().toISOString();
-                appointments[idx].statementSent = true;
+                appointments[idx].statementSent = false;
                 delete appointments[idx].signed;
                 delete appointments[idx].signedBy;
                 delete appointments[idx].signedAt;
@@ -2658,7 +2752,7 @@
 
             appointments = appointments.slice();
             try { if (currentTab === 'done') currentTab = 'active'; } catch(e){}
-            try { adminDeptFilter = null; adminThreadFilter = false; adminStatusFilter = false; } catch(e){}
+            try { adminDeptFilter = null; adminThreadFilter = false; adminDirectorFilter = false; adminStatusFilter = false; } catch(e){}
             try { localStorage.setItem('appointments_backup', JSON.stringify({appointments: appointments, ts: Date.now()})); } catch(e){}
             try { localStorage.setItem('appointments_force', JSON.stringify({appointments: appointments, ts: Date.now()})); } catch(e){}
             try { localStorage.setItem('appointments_all', JSON.stringify(appointments)); } catch(e){}
@@ -2823,6 +2917,7 @@
         function statShowAll() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             switchTab('active');
             scheduleRender();
@@ -2830,6 +2925,7 @@
 
         function statDeptUnder(d) {
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             adminDeptFilter = (adminDeptFilter && normStr(adminDeptFilter) === normStr(d)) ? null : d;
             switchTab('active');
@@ -2839,6 +2935,7 @@
         function statShowDone() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             switchTab('done');
             scheduleRender();
@@ -2847,7 +2944,18 @@
         function statShowThread() {
             adminDeptFilter = null;
             adminThreadFilter = !adminThreadFilter;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
+            switchTab('active');
+            scheduleRender();
+        }
+
+        function statShowDirector() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            adminDeptFilter = null;
+            adminThreadFilter = false;
+            adminStatusFilter = false;
+            adminDirectorFilter = !adminDirectorFilter;
             switchTab('active');
             scheduleRender();
         }
@@ -2855,6 +2963,7 @@
         function statShowNoStatus() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = !adminStatusFilter;
             switchTab('active');
             scheduleRender();
@@ -2953,19 +3062,21 @@
                     { name: 'إدارة شؤون الأراضي', label: 'شؤون الأراضي تحت الإجراء', icon: '🗺️' }
                 ];
                 const under = list.filter(a => !isDone(a));
-                let html = statBox(total, 'إجمالي المواعيد', '📋', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && currentTab !== 'done', 'statShowAll()');
+                let html = statBox(total, 'إجمالي المواعيد', '📋', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && !adminDirectorFilter && currentTab !== 'done', 'statShowAll()');
                 depts.forEach(d => {
                     const cnt = under.filter(a => normStr(a.department) === normStr(d.name)).length;
                     const active = adminDeptFilter && normStr(adminDeptFilter) === normStr(d.name);
                     html += statBox(cnt, d.label, d.icon, active, "statDeptUnder('" + d.name.replace(/'/g, "\\'") + "')");
                 });
                 if (role === 'admin') {
+                    const directorCnt = list.filter(readyForDirector).length;
+                    html += statBox(directorCnt, 'الطلبات عند المدير العام', '👤', adminDirectorFilter && currentTab === 'active', 'statShowDirector()');
                     const threadCnt = list.filter(needsOfficeClarification).length;
                     html += statBox(threadCnt, '📨 طلبات إيضاحات من الإدارات', '📨', adminThreadFilter && currentTab === 'active', 'statShowThread()');
                     const noStatus = list.filter(a => a.signed && !a.status).length;
                     html += statBox(noStatus, '🏷️ موقّعة بانتظار حالة الطلب', '🏷️', adminStatusFilter && currentTab === 'active', 'statShowNoStatus()');
                 }
-                html += statBox(done, 'إجمالي الطلبات المنجزة', '✅', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && currentTab === 'done', 'statShowDone()');
+                html += statBox(done, 'إجمالي الطلبات المنجزة', '✅', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && !adminDirectorFilter && currentTab === 'done', 'statShowDone()');
                 grid.innerHTML = html;
             } else {
                 const boxTotal = `<div class="stat-box"><div class="stat-number">${total}</div><div class="stat-label">إجمالي المواعيد</div></div>`;
@@ -4480,9 +4591,9 @@ ${doc.innerHTML}
       return '<div class="file-row">' +
         '<span class="file-name">📄 ' + esc(f.name) + tagHtml + '</span>' +
         '<span class="file-actions">' +
-          '<button class="row-btn" title="معاينة" onclick="previewFile(' + i + ')">👁️</button>' +
-          '<button class="row-btn" title="طباعة" onclick="printFile(' + i + ')">🖨️</button>' +
-          (editable ? '<button class="row-btn" title="حذف" onclick="removeFile(' + i + ')">🗑️</button>' : '') +
+          '<button class="row-btn" title="معاينة" onclick="previewFile(' + i + ')">👁️ معاينة</button>' +
+          '<button class="row-btn" title="طباعة" onclick="printFile(' + i + ')">🖨️ طباعة</button>' +
+          (editable ? '<button class="row-btn" title="حذف" onclick="removeFile(' + i + ')">🗑️ حذف</button>' : '') +
         '</span></div>';
     }).join('');
   }

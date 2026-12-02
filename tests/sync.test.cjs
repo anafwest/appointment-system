@@ -121,7 +121,7 @@ test('signed requests await status rather than appearing among clarification req
   const c = makeContext();
   vm.runInContext(`
     var currentUser = {role: 'admin'}, currentTab = 'active';
-    var adminDeptFilter = null, adminThreadFilter = false, adminStatusFilter = false;
+    var adminDeptFilter = null, adminThreadFilter = false, adminStatusFilter = false, adminDirectorFilter = false;
     function normStr(s) { return s || ''; }
   `, c);
   vm.runInContext(block('        function baseScoped()', '        function switchTab(tab)'), c);
