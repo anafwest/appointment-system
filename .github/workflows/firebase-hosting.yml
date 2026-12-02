@@ -33,10 +33,10 @@ jobs:
       - name: نسخ مصدر التطبيق
         uses: actions/checkout@v4
 
-      # Hosting currently also serves files from the data repository. Start with
-      # that tree and overlay only the application HTML; do not deploy this repo
-      # alone or modify the data repository.
-      - name: تجهيز ملفات الموقع والمرفقات الحالية
+      # نستخدم شجرة مستودع البيانات للحصول على firebase.json و.firebaserc فقط،
+      # ثم نستبدل index.html ونحذف ملفات البيانات من مجلد التجهيز قبل النشر.
+      # لا نعدّل مستودع البيانات ولا ننشر db.json أو المرفقات إلى Hosting.
+      - name: نسخ إعدادات الاستضافة من مستودع البيانات
         uses: actions/checkout@v4
         with:
           repository: anafwest/appointments-riyadh
@@ -44,16 +44,20 @@ jobs:
           path: hosting
           persist-credentials: false
 
-      - name: التحقق من مكونات الاستضافة
+      - name: تجهيز حزمة استضافة آمنة
         run: |
           set -eu
           test -f hosting/firebase.json
           test -f hosting/.firebaserc
-          test -f hosting/db.json
-          test -d hosting/files
-          test -d hosting/attachments
-          node -e "const fs = require('fs'); const config = JSON.parse(fs.readFileSync('hosting/.firebaserc')); if (config.projects?.default !== 'anafwest-appointments') throw Error('Unexpected Firebase project'); const hosting = JSON.parse(fs.readFileSync('hosting/firebase.json')).hosting; if (!hosting || hosting.public !== '.') throw Error('Unexpected hosting config'); const db = JSON.parse(fs.readFileSync('hosting/db.json')); if (!Array.isArray(db.appointments)) throw Error('Invalid database snapshot');"
+          node -e "const fs = require('fs'); const config = JSON.parse(fs.readFileSync('hosting/.firebaserc')); if (config.projects?.default !== 'anafwest-appointments') throw Error('Unexpected Firebase project'); const hosting = JSON.parse(fs.readFileSync('hosting/firebase.json')).hosting; if (!hosting || hosting.public !== '.') throw Error('Unexpected hosting config');"
           cp index.html hosting/index.html
+          # لا تنشر البيانات: تبقى db.json والمرفقات في المستودع فقط ولا تدخل حزمة Hosting.
+          rm -f hosting/db.json
+          rm -rf hosting/files hosting/attachments
+          find hosting -maxdepth 1 -type f -name '*.html' ! -name 'index.html' -delete
+          test ! -e hosting/db.json
+          test ! -e hosting/files
+          test ! -e hosting/attachments
 
       - name: التحقق من توفر إعداد النشر
         env:
