@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: security/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -30,4 +30,14 @@ jobs:
       - run: npm test
       - run: npm ci --prefix security
       # demo-* project + explicit emulator hosts; no production credentials are supplied.
-      - run: npm test --prefix security
+      - name: Test department rules with emulators
+        shell: bash
+        run: |
+          set +e
+          npm test --prefix security > "$RUNNER_TEMP/rules-test.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/rules-test.log"
+          if [ "$result" -ne 0 ]; then
+            node -e 'const fs=require("fs"); const log=fs.readFileSync(process.env.RUNNER_TEMP+"/rules-test.log","utf8").slice(-18000); const escaped=log.replace(/%/g,"%25").replace(/\r/g,"%0D").replace(/\n/g,"%0A"); console.log("::error title=Emulator test diagnostics::"+escaped);'
+          fi
+          exit "$result"
