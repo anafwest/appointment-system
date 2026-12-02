@@ -2103,6 +2103,7 @@
         let currentTab = 'active';
         let adminDeptFilter = null;
         let adminThreadFilter = false;
+        let adminDirectorFilter = false;
         let adminStatusFilter = false;
 
         function baseScoped() {
@@ -2146,6 +2147,9 @@
             const role = currentUser ? currentUser.role : '';
             if (currentTab === 'done') {
                 return list.filter(isDone);
+            }
+            if (role === 'admin' && adminDirectorFilter) {
+                return list.filter(readyForDirector);
             }
             if (role === 'admin' && adminStatusFilter && currentTab === 'active') {
                 return list.filter(a => a.signed && !a.status);
@@ -2748,7 +2752,7 @@
 
             appointments = appointments.slice();
             try { if (currentTab === 'done') currentTab = 'active'; } catch(e){}
-            try { adminDeptFilter = null; adminThreadFilter = false; adminStatusFilter = false; } catch(e){}
+            try { adminDeptFilter = null; adminThreadFilter = false; adminDirectorFilter = false; adminStatusFilter = false; } catch(e){}
             try { localStorage.setItem('appointments_backup', JSON.stringify({appointments: appointments, ts: Date.now()})); } catch(e){}
             try { localStorage.setItem('appointments_force', JSON.stringify({appointments: appointments, ts: Date.now()})); } catch(e){}
             try { localStorage.setItem('appointments_all', JSON.stringify(appointments)); } catch(e){}
@@ -2913,6 +2917,7 @@
         function statShowAll() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             switchTab('active');
             scheduleRender();
@@ -2920,6 +2925,7 @@
 
         function statDeptUnder(d) {
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             adminDeptFilter = (adminDeptFilter && normStr(adminDeptFilter) === normStr(d)) ? null : d;
             switchTab('active');
@@ -2929,6 +2935,7 @@
         function statShowDone() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
             switchTab('done');
             scheduleRender();
@@ -2937,7 +2944,18 @@
         function statShowThread() {
             adminDeptFilter = null;
             adminThreadFilter = !adminThreadFilter;
+            adminDirectorFilter = false;
             adminStatusFilter = false;
+            switchTab('active');
+            scheduleRender();
+        }
+
+        function statShowDirector() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            adminDeptFilter = null;
+            adminThreadFilter = false;
+            adminStatusFilter = false;
+            adminDirectorFilter = !adminDirectorFilter;
             switchTab('active');
             scheduleRender();
         }
@@ -2945,6 +2963,7 @@
         function statShowNoStatus() {
             adminDeptFilter = null;
             adminThreadFilter = false;
+            adminDirectorFilter = false;
             adminStatusFilter = !adminStatusFilter;
             switchTab('active');
             scheduleRender();
@@ -3043,19 +3062,21 @@
                     { name: 'إدارة شؤون الأراضي', label: 'شؤون الأراضي تحت الإجراء', icon: '🗺️' }
                 ];
                 const under = list.filter(a => !isDone(a));
-                let html = statBox(total, 'إجمالي المواعيد', '📋', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && currentTab !== 'done', 'statShowAll()');
+                let html = statBox(total, 'إجمالي المواعيد', '📋', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && !adminDirectorFilter && currentTab !== 'done', 'statShowAll()');
                 depts.forEach(d => {
                     const cnt = under.filter(a => normStr(a.department) === normStr(d.name)).length;
                     const active = adminDeptFilter && normStr(adminDeptFilter) === normStr(d.name);
                     html += statBox(cnt, d.label, d.icon, active, "statDeptUnder('" + d.name.replace(/'/g, "\\'") + "')");
                 });
                 if (role === 'admin') {
+                    const directorCnt = list.filter(readyForDirector).length;
+                    html += statBox(directorCnt, 'الطلبات عند المدير العام', '👤', adminDirectorFilter && currentTab === 'active', 'statShowDirector()');
                     const threadCnt = list.filter(needsOfficeClarification).length;
                     html += statBox(threadCnt, '📨 طلبات إيضاحات من الإدارات', '📨', adminThreadFilter && currentTab === 'active', 'statShowThread()');
                     const noStatus = list.filter(a => a.signed && !a.status).length;
                     html += statBox(noStatus, '🏷️ موقّعة بانتظار حالة الطلب', '🏷️', adminStatusFilter && currentTab === 'active', 'statShowNoStatus()');
                 }
-                html += statBox(done, 'إجمالي الطلبات المنجزة', '✅', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && currentTab === 'done', 'statShowDone()');
+                html += statBox(done, 'إجمالي الطلبات المنجزة', '✅', !adminDeptFilter && !adminThreadFilter && !adminStatusFilter && !adminDirectorFilter && currentTab === 'done', 'statShowDone()');
                 grid.innerHTML = html;
             } else {
                 const boxTotal = `<div class="stat-box"><div class="stat-number">${total}</div><div class="stat-label">إجمالي المواعيد</div></div>`;

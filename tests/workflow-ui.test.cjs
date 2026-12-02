@@ -9,7 +9,7 @@ function fixture(role = 'director') {
   const c = vm.createContext({console});
   vm.runInContext(`
     var appointments = [], currentUser = {role: '${role}', name: 'Synthetic staff', dept: 'A'};
-    var currentTab = 'active', adminDeptFilter = null, adminThreadFilter = false, adminStatusFilter = false;
+    var currentTab = 'active', adminDeptFilter = null, adminThreadFilter = false, adminStatusFilter = false, adminDirectorFilter = false;
     var stEditingId = 1, threadEditingId = 1, saved = 0, alerts = [], renderCount = 0;
     var elements = {'st-text': {value: ''}, 'th-text': {value: 'Synthetic clarification'}, 'stats-grid': {innerHTML: ''}};
     var document = {getElementById: id => elements[id]};
