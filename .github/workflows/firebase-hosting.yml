@@ -58,6 +58,10 @@ jobs:
           test ! -e hosting/db.json
           test ! -e hosting/files
           test ! -e hosting/attachments
+          # دفاع إضافي: حتى لو عاد أي مسار بيانات إلى مجلد التجهيز، لا ينشره Firebase.
+          node -e "const fs=require('fs'); const p='hosting/firebase.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.hosting=j.hosting||{}; j.hosting.ignore=Array.from(new Set([...(j.hosting.ignore||[]),'db.json','files/**','attachments/**'])); fs.writeFileSync(p, JSON.stringify(j,null,2)+'\n');"
+          echo 'ملفات حزمة الاستضافة بعد التنظيف:'
+          find hosting -type f | sort
 
       - name: التحقق من توفر إعداد النشر
         env:
