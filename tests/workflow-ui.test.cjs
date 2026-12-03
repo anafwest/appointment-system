@@ -21,7 +21,7 @@ function fixture(role = 'director') {
   for (const [a,b] of [
     ['        function baseScoped()', '        function switchTab(tab)'],
     ['        function saveStatement(send = true)', '        let opEditingId'],
-    ['        function sendThread()', '        function saveOpinion()'],
+    ['        function sendThread()', '        function saveOpinion('],
     ['        function roleAll()', '        const ALERT_OFFICE_MAILS']
   ]) vm.runInContext(block(a,b), c);
   return c;

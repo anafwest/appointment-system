@@ -753,6 +753,70 @@
             .statement-card .file-name { flex-basis: 100%; }
         }
     </style>
+    <style id="dialog-polish-theme">
+        /* Presentation only: preserve every action, handler and role-specific lock. */
+        .statement-card, .settings-card, .sign-card {
+            border-radius: 22px;
+            border: 1px solid #bed0c4;
+            padding: 28px;
+            box-shadow: 0 24px 80px rgba(3, 24, 15, .28);
+        }
+        .statement-card h3, .settings-card h3, .sign-card h3 {
+            font-size: 1.2rem;
+            line-height: 1.7;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+            border-bottom: 2px solid #e2ece5;
+        }
+        .statement-card textarea, .settings-card textarea {
+            border-radius: 12px;
+            padding: 14px;
+            line-height: 1.9;
+            resize: vertical;
+        }
+        .statement-card .actions, .sign-card .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-top: 18px;
+            margin-top: 20px;
+            border-top: 1px solid #e2ece5;
+        }
+        .statement-card .actions button, .sign-card .actions button,
+        .settings-card .actions button {
+            border-radius: 12px;
+            min-height: 44px;
+            padding: 10px 18px;
+            font-weight: 600;
+        }
+        #op-save-sign:disabled { background: #e7eee9; color: #435b4e; opacity: 1; cursor: not-allowed; box-shadow: none; }
+        #opinion-overlay .actions { align-items: stretch; }
+        .appt-actions { flex-wrap: wrap; gap: 8px; }
+        .appt-actions .row-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 40px;
+            padding: 8px 12px;
+            border: 1px solid #81998b;
+            border-radius: 10px;
+            background: #ffffff;
+            color: #173d28;
+            font: inherit;
+            font-size: .85rem;
+            line-height: 1.5;
+        }
+        .appt-actions .row-btn:hover { background: #e7eee9; border-color: #075536; }
+        .appt-actions .row-btn:focus-visible { outline: 3px solid #005fcc; outline-offset: 3px; }
+        .statement-card .file-row { border-radius: 12px; padding: 12px; }
+        .statement-card .th-msg { border-radius: 12px; padding: 14px; box-shadow: none; }
+        @media (max-width: 560px) {
+            .statement-card, .settings-card, .sign-card { padding: 18px; border-radius: 16px; }
+            .statement-card .actions button, .sign-card .actions button { flex: 1 1 120px; }
+            .appt-actions { width: 100%; }
+        }
+    </style>
     <style id="template-theme">
         #template-overlay {
             display: none;
@@ -1232,7 +1296,9 @@
                 <textarea id="op-text" placeholder="اكتب رأي المدير العام هنا..."></textarea>
                 <div class="actions">
                     <button type="button" class="btn-ghost" onclick="closeOpinion()">إغلاق</button>
-                    <button type="button" class="action-btn" onclick="saveOpinion()">💾 حفظ الرأي</button>
+                    <button type="button" class="action-btn" id="op-save-sign" onclick="saveOpinion('sign')">✍️ حفظ وتوقيع</button>
+                    <button type="button" class="btn-ghost" onclick="saveOpinion('return')">↩️ حفظ وإعادة للإفادة</button>
+                    <button type="button" class="btn-ghost" onclick="saveOpinion()">💾 حفظ الرأي فقط</button>
                 </div>
             </div>
         </div>
@@ -2454,6 +2520,9 @@
             if (!a) return;
             opEditingId = id;
             document.getElementById('op-text').value = a.directorOpinion || '';
+            const signBtn = document.getElementById('op-save-sign');
+            signBtn.disabled = !!a.signed;
+            signBtn.textContent = a.signed ? '✅ الطلب موقّع بالفعل' : '✍️ حفظ وتوقيع';
             document.getElementById('opinion-overlay').style.display = 'flex';
         }
 
@@ -2541,16 +2610,21 @@
                 : 'تم إرسال الإيضاح وإعادة الطلب للإدارة — تحت الإجراء');
         }
 
-        function saveOpinion() {
-            if (opEditingId == null) return;
-            const idx = appointments.findIndex(x => x.id === opEditingId);
-            if (idx !== -1) {
-                appointments[idx].directorOpinion = document.getElementById('op-text').value.trim();
-                appointments[idx].directorOpinionBy = currentUser ? currentUser.name : '';
-                appointments[idx].directorOpinionAt = new Date().toISOString();
-                saveAppointments(appointments);
-            }
+        function saveOpinion(action = 'save') {
+            if (!currentUser || currentUser.role !== 'director') return;
+            if (!['save', 'sign', 'return'].includes(action) || opEditingId == null) return;
+            const id = opEditingId;
+            const idx = appointments.findIndex(x => x.id === id);
+            if (idx === -1) { closeOpinion(); return; }
+            appointments[idx].directorOpinion = document.getElementById('op-text').value.trim();
+            appointments[idx].directorOpinionBy = currentUser.name;
+            appointments[idx].directorOpinionAt = new Date().toISOString();
+            // Save the opinion first. Existing actions retain their confirmations and
+            // signature checks; cancelling the next action still preserves this opinion.
+            saveAppointments(appointments);
             closeOpinion();
+            if (action === 'sign' && !appointments[idx].signed) signAppointment(id);
+            if (action === 'return') returnToStatement(id);
             render();
         }
 
@@ -3000,19 +3074,14 @@
                 return deptBtns;
             }
             if (currentUser && currentUser.role === 'director') {
-                let btns = `<button class="row-btn" title="نموذج" onclick="openTemplate(${a.id})">📄</button>`;
-                btns += `<button class="row-btn" title="رأي المدير العام" onclick="openOpinion(${a.id})" style="${a.directorOpinion ? 'background:#e7f1ff;border-color:#3b82f6;' : ''}">📝</button>`;
-                btns += `<button class="row-btn" title="عرض المرفقات" onclick="openFiles(${a.id})">📎${(a.files && a.files.length) ? a.files.length : ''}</button>`;
-                if (a.signed) {
-                    btns += `<button class="row-btn" title="موقّع (اضغط لإلغاء التوقيع)" onclick="signAppointment(${a.id})" style="background:#e6f4ea;border-color:#1e7e34;">✅</button>`;
-                    btns += `<button class="row-btn" title="تحرير الإفادة" onclick="openStatement(${a.id})">✍️</button>`;
-                    btns += `<button class="row-btn" title="إعادة الإفادة (تعود للإدارة تحت الإجراء)" onclick="returnToStatement(${a.id})">↩️</button>`;
-                    btns += `<button class="row-btn" title="${a.forDiscussion ? 'إلغاء المناقشة' : 'للمناقشة (تعود للإدارة تحت الإجراء)'}" onclick="toggleDiscussion(${a.id})" style="${a.forDiscussion ? 'background:#fff3cd;border-color:#f0ad4e;' : ''}">💬</button>`;
-                } else if (a.directorOpinion) {
-                    btns += `<button class="row-btn" title="توقيع المدير العام" onclick="signAppointment(${a.id})">✍️</button>`;
-                    btns += `<button class="row-btn" title="إعادة الإفادة (تعود للإدارة تحت الإجراء)" onclick="returnToStatement(${a.id})">↩️</button>`;
-                    btns += `<button class="row-btn" title="للمناقشة (تعود للإدارة تحت الإجراء)" onclick="toggleDiscussion(${a.id})">💬</button>`;
-                }
+                // Keep the full action set visible, including before an opinion is saved.
+                let btns = `<button type="button" class="row-btn" title="عرض نموذج الطلب" onclick="openTemplate(${a.id})">📄 النموذج</button>`;
+                btns += `<button type="button" class="row-btn" title="كتابة وحفظ رأي المدير العام" onclick="openOpinion(${a.id})">📝 رأي المدير العام</button>`;
+                btns += `<button type="button" class="row-btn" title="عرض المرفقات" onclick="openFiles(${a.id})">📎 المرفقات${(a.files && a.files.length) ? ' (' + a.files.length + ')' : ''}</button>`;
+                btns += `<button type="button" class="row-btn" title="عرض وتحرير الإفادة" onclick="openStatement(${a.id})">✍️ تحرير الإفادة</button>`;
+                btns += `<button type="button" class="row-btn" title="${a.signed ? 'إلغاء توقيع المدير العام' : 'توقيع المدير العام'}" onclick="signAppointment(${a.id})"${a.signed ? ' style="background:#e6f4ea;border-color:#1e7e34;"' : ''}>${a.signed ? '✅ إلغاء التوقيع' : '✍️ توقيع المدير العام'}</button>`;
+                btns += `<button type="button" class="row-btn" title="إعادة الطلب للإدارة لاستكمال الإفادة" onclick="returnToStatement(${a.id})">↩️ إعادة للإفادة</button>`;
+                btns += `<button type="button" class="row-btn" title="${a.forDiscussion ? 'إلغاء المناقشة' : 'إعادة الطلب للإدارة للمناقشة'}" onclick="toggleDiscussion(${a.id})"${a.forDiscussion ? ' style="background:#fff3cd;border-color:#f0ad4e;"' : ''}>💬 ${a.forDiscussion ? 'إلغاء المناقشة' : 'للمناقشة'}</button>`;
                 return btns;
             }
             if (currentUser && currentUser.role === 'admin') {
