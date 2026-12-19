@@ -1745,6 +1745,17 @@
                     try {
                         const FS = window.__FS;
                         let done = false;
+                        // إذا انقطع المستمع أو بدأ التطبيق قبل جاهزية Firestore، أعد فحص الاتصال
+                        // قبل تأجيل المزامنة؛ نجاح القراءة يعيد تمكين المعاملة الآمنة.
+                        if (FS && FS.runTransaction && fsState !== 'up' && FS.getDoc) {
+                            try {
+                                await withTimeout(FS.getDoc(FS.docRef), 8000);
+                                fsState = 'up';
+                            } catch (probeError) {
+                                fsState = 'down';
+                            }
+                        }
+                        let transactionError = null;
                         if (FS && FS.runTransaction && fsState === 'up') {
                             try {
                                 let txDb = null;
@@ -1769,17 +1780,25 @@
                                     pendingForce = [];
                                     done = true;
                                 }
-                            } catch (eTx) { console.warn('fs transaction failed', eTx); }
+                            } catch (eTx) { transactionError = eTx; console.warn('fs transaction failed', eTx); }
                         }
                         if (!done) {
                             // Never replace the whole document using a potentially stale fallback.
+                            if (transactionError) throw transactionError;
                             throw new Error('تعذّرت المزامنة الآمنة مع Firebase');
                         }
                         break;
                     } catch (e) {
-                        if (e.conflict && attempt < 5) { await new Promise(function (res) { setTimeout(res, 150); }); continue; }
+                        const code = String(e && e.code || '').replace(/^firestore\//, '');
+                        const retryable = e && e.conflict || ['deadline-exceeded', 'unavailable', 'aborted'].includes(code);
+                        if (retryable && attempt < 5) {
+                            const backoff = Math.min(250 * Math.pow(2, attempt - 1), 4000);
+                            await new Promise(function (res) { setTimeout(res, backoff); });
+                            continue;
+                        }
                         console.warn('sync pending:', e);
-                        setSyncStatus('لم تُحفظ التغييرات على الخادم بعد؛ ستتم إعادة المحاولة.', true);
+                        const detail = code ? ' (رمز الخطأ: ' + code + ')' : '';
+                        setSyncStatus('لم يؤكد Firebase حفظ التغييرات؛ ستبقى محليًا وستتم إعادة المحاولة.' + detail, true);
                         retrySync();
                         break;
                     }

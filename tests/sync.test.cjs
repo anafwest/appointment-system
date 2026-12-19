@@ -63,6 +63,47 @@ test('transaction failure leaves pending edits untouched and retries without an 
   assert.equal(vm.runInContext('retryCount', c), 1);
 });
 
+test('sync probes Firestore and resumes the safe transaction after a connection returns', async () => {
+  const c = makeContext();
+  vm.runInContext(`
+    appointments = [{id: 7, name: 'pending'}]; dirtyIds.add(7); fsState = 'down';
+    var probed = 0, transacted = 0;
+    window.__FS = {
+      docRef: {}, dbFirestore: {},
+      getDoc: async () => { probed++; return {exists: () => true, data: () => ({db: {appointments: [], users: [], departments: [], meta: {}, rev: 2}})}; },
+      runTransaction: async (_db, fn) => {
+        transacted++;
+        await fn({get: async () => ({exists: () => true, data: () => ({db: {appointments: [], users: [], departments: [], meta: {}, rev: 2}})}), set: () => {}});
+      }
+    };
+  `, c);
+  await vm.runInContext('doSync()', c);
+  assert.equal(vm.runInContext('probed', c), 1);
+  assert.equal(vm.runInContext('transacted', c), 1);
+  assert.equal(vm.runInContext("fsState === 'up'", c), true);
+  assert.equal(vm.runInContext('dirtyIds.has(7)', c), false);
+});
+
+test('deadline-exceeded retries the Firestore transaction and keeps the change pending until confirmed', async () => {
+  const c = makeContext();
+  c.setTimeout = fn => { queueMicrotask(fn); return 1; };
+  vm.runInContext(`
+    appointments = [{id: 9, name: 'pending'}]; dirtyIds.add(9); fsState = 'up';
+    var transactions = 0;
+    window.__FS = {
+      docRef: {}, dbFirestore: {},
+      runTransaction: async (_db, fn) => {
+        transactions++;
+        if (transactions === 1) throw Object.assign(new Error('deadline'), {code: 'deadline-exceeded'});
+        await fn({get: async () => ({exists: () => true, data: () => ({db: {appointments: [], users: [], departments: [], meta: {}, rev: 1}})}), set: () => {}});
+      }
+    };
+  `, c);
+  await vm.runInContext('doSync()', c);
+  assert.equal(vm.runInContext('transactions', c), 2);
+  assert.equal(vm.runInContext('dirtyIds.has(9)', c), false);
+});
+
 test('edits, additions and deletions during a transaction remain pending', async () => {
   const c = makeContext();
   vm.runInContext(`
