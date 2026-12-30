@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RRM Home Page</title>
+
+  <!--
+    مهم: المسار النسبي يعتمد على اسم الـ Web Resource.
+    إذا كان الاسم: sysarb_/pages/rrm_home.html  =>  ../../ClientGlobalContext.js.aspx
+    إذا كان الاسم: sysarb_/rrm_home.html        =>  ../ClientGlobalContext.js.aspx
+    إذا كان الاسم: sysarb_rrm_home.html         =>  ClientGlobalContext.js.aspx
+    لا تستخدم /WebResources/ClientGlobalContext.js.aspx (يفقد سياق المؤسسة).
+  -->
+  <script src="../../ClientGlobalContext.js.aspx" type="text/javascript"></script>
+  <style>
+    :root { --bg:#f4f6fa; --card:#fff; --ink:#1f2937; --muted:#6b7280; --brand:#0f6cbd; --line:#e5e7eb; --err:#b91c1c; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Tahoma, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+    header { background:var(--brand); color:#fff; padding:18px 24px; }
+    header h1 { margin:0; font-size:20px; font-weight:600; }
+    header p { margin:6px 0 0; opacity:.9; font-size:13px; }
+    main { max-width:960px; margin:24px auto; padding:0 16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    input[type=search] { flex:1; min-width:220px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:14px; }
+    button { background:var(--brand); color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:14px; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:default; }
+    ul { list-style:none; margin:14px 0 0; padding:0; }
+    li { border-top:1px solid var(--line); padding:10px 0; }
+    li a { color:var(--brand); text-decoration:none; font-weight:600; }
+    li a:hover { text-decoration:underline; }
+    .muted { color:var(--muted); font-size:13px; }
+    .error { color:var(--err); background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:10px 12px; font-size:13px; }
+    .badge { display:inline-block; background:#e8f1fb; color:var(--brand); border-radius:999px; padding:3px 10px; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RRM Home Page</h1>
+    <p id="contextLine">جارٍ تحميل سياق Dynamics 365 ...</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="row">
+        <input id="search" type="search" placeholder="ابحث في الحسابات (Accounts) ..." />
+        <button id="refresh" type="button">تحديث</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0;">
+        هذه الصفحة مثال لـ HTML Web Resource تقرأ بيانات Dataverse عبر Web API بهوية المستخدم المسجّل.
+        غيّر اسم الجدول <code>accounts</code> في الأسفل إلى الجدول الخاص بك.
+      </p>
+      <div id="error" class="error" style="display:none"></div>
+      <ul id="list"></ul>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // داخل HTML Web Resource المستقل لا يتوفر كائن Xrm.* مباشرة.
+      // نستخدم GetGlobalContext() من ClientGlobalContext.js.aspx بدلاً من ذلك.
+      var context = typeof GetGlobalContext === "function" ? GetGlobalContext() : null;
+      var clientUrl = context ? context.getClientUrl() : window.location.origin;
+      var userName = context ? context.getUserName() : "مستخدم غير محدد";
+      var orgName = context ? context.getOrgUniqueName() : "";
+
+      var table = "accounts";          // غيّر هذا إلى الاسم المنطقي لجدولك
+      var nameField = "name";          // الحقل المعروض
+      var idField = "accountid";       // المعرّف الأساسي
+
+      var listEl = document.getElementById("list");
+      var errEl = document.getElementById("error");
+      var searchEl = document.getElementById("search");
+      var refreshBtn = document.getElementById("refresh");
+
+      document.getElementById("contextLine").textContent =
+        "المؤسسة: " + orgName + "  |  المستخدم: " + userName;
+
+      function showError(message) {
+        errEl.textContent = message;
+        errEl.style.display = "block";
+      }
+
+      function clearError() {
+        errEl.textContent = "";
+        errEl.style.display = "none";
+      }
+
+      async function dataverseGet(query) {
+        var url = clientUrl + "/api/data/v9.2/" + query;
+        var response = await fetch(url, {
+          method: "GET",
+          credentials: "same-origin",
+          headers: {
+            "Accept": "application/json",
+            "OData-MaxVersion": "4.0",
+            "OData-Version": "4.0"
+          }
+        });
+        if (!response.ok) {
+          throw new Error("طلب Dataverse فشل (HTTP " + response.status + "). تأكد من صلاحيات المستخدم واسم الجدول.");
+        }
+        return response.json();
+      }
+
+      function renderRows(rows) {
+        listEl.textContent = "";
+        if (!rows.length) {
+          var empty = document.createElement("li");
+          empty.className = "muted";
+          empty.textContent = "لا توجد سجلات.";
+          listEl.appendChild(empty);
+          return;
+        }
+        rows.forEach(function (row) {
+          var li = document.createElement("li");
+          var link = document.createElement("a");
+          var label = row[nameField] || "(بدون اسم)";
+          link.textContent = label;
+          link.href = clientUrl + "/main.aspx?pagetype=entityrecord&etn=" +
+            encodeURIComponent(table) + "&id=" + encodeURIComponent(row[idField]);
+          li.appendChild(link);
+          listEl.appendChild(li);
+        });
+      }
+
+      async function load() {
+        clearError();
+        refreshBtn.disabled = true;
+        try {
+          var term = searchEl.value.trim().replace(/'/g, "''");
+          var query = table + "?$select=" + idField + "," + nameField + "&$top=10";
+          if (term) {
+            query += "&$filter=contains(" + nameField + ",'" + term + "')";
+          }
+          var data = await dataverseGet(query);
+          renderRows(data.value || []);
+        } catch (e) {
+          showError(e.message || String(e));
+          listEl.textContent = "";
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      }
+
+      // مثال لكتابة سجل جديد (افتح التعليق عند الحاجة):
+      // async function createAccount(name) {
+      //   var res = await fetch(clientUrl + "/api/data/v9.2/accounts", {
+      //     method: "POST",
+      //     headers: { "Content-Type": "application/json; charset=utf-8", "OData-MaxVersion": "4.0", "OData-Version": "4.0" },
+      //     body: JSON.stringify({ name: name })
+      //   });
+      //   if (!res.ok) throw new Error("فشل الإنشاء: HTTP " + res.status);
+      //   return res.headers.get("OData-EntityId");
+      // }
+
+      refreshBtn.addEventListener("click", load);
+      searchEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); load(); }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>
